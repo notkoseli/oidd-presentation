@@ -8,9 +8,9 @@ A small poll website with no dependencies. Participants pick **Side A**, **Side 
 | **B** | How much they would pay to **avoid a 90% chance** of each situation, and to avoid a 90% chance of losing each Side A average in cash (6 questions, random order). |
 | **C** | The same 6 questions with a **10% chance**. |
 
-Situations: washing dishes for a 20-person dinner, receiving a small electric shock, running 1 mile.
+Situations: washing dishes for a 20-person dinner, receiving a small electric shock, painting an apartment.
 
-The cash amounts in Sides B and C are the **live Side A averages**, rounded to whole dollars. Until Side A has any responses, they fall back to $50 / $20 / $15 (set in `DEFAULT_VALUES` in `server.js`). Each B/C response stores the exact dollar amounts that participant saw, so later changes to the averages don't distort earlier answers. Have Side A go first.
+The cash amounts in Sides B and C are the **live Side A averages**, rounded to whole dollars. Until Side A has any responses, they fall back to $50 / $20 / $200 (set in `DEFAULT_VALUES` in `server.js`). Each B/C response stores the exact dollar amounts that participant saw, so later changes to the averages don't distort earlier answers. Have Side A go first.
 
 The **results page** (`/results.html`) updates every 5 seconds and has:
 - response counts per side

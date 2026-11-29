@@ -4,7 +4,7 @@ window.POLL = {
   items: [
     { key: "dishes", title: "Washing dishes for a 20-person dinner", short: "Washing dishes", image: "/images/dishes.svg" },
     { key: "shock", title: "Receiving a small electric shock", short: "Electric shock", image: "/images/shock.svg" },
-    { key: "run", title: "Running 1 mile", short: "Running 1 mile", image: "/images/run.svg" },
+    { key: "paint", title: "Painting an apartment", short: "Painting an apartment", image: "/images/paint.svg" },
   ],
   sides: {
     A: { name: "Side A", blurb: "Name your price", prob: null },

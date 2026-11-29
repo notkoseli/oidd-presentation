@@ -9,9 +9,9 @@ const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, "data", "responses.json");
 const PUBLIC_DIR = path.join(__dirname, "public");
 
-const ITEMS = ["dishes", "shock", "run"];
+const ITEMS = ["dishes", "shock", "paint"];
 // Used for Sides B & C until Side A has at least one response.
-const DEFAULT_VALUES = { dishes: 50, shock: 20, run: 15 };
+const DEFAULT_VALUES = { dishes: 50, shock: 20, paint: 200 };
 
 function load() {
   for (const file of [DATA_FILE, path.join(os.tmpdir(), "poll-responses.json")]) {
