@@ -2,9 +2,9 @@
 // To change a situation's title or picture, edit it here (images live in /images).
 window.POLL = {
   items: [
-    { key: "dishes", title: "Washing dishes for a 20-person dinner", short: "Washing dishes", image: "/images/dishes.svg" },
-    { key: "shock", title: "Receiving a small electric shock", short: "Electric shock", image: "/images/shock.svg" },
-    { key: "paint", title: "Painting an apartment", short: "Painting an apartment", image: "/images/paint.svg" },
+    { key: "dishes", title: "Wash the dishes of a 20-person four-course meal", short: "Washing dishes", image: "/images/dishes.svg" },
+    { key: "shock", title: "A brief but painful electric shock as part of an experiment", short: "Electric shock", image: "/images/shock.svg" },
+    { key: "paint", title: "Spend the weekend painting someone's 3-bedroom apartment", short: "Painting apartment", image: "/images/paint.svg" },
   ],
   sides: {
     A: { name: "Side A", blurb: "Name your price", prob: null },
