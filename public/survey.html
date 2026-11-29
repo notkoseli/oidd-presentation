@@ -121,13 +121,13 @@
           id: it.key,
           title: it.title,
           image: it.image,
-          prompt: `How much would you be willing to pay for a <strong>${prob}% chance</strong> of experiencing this?`,
+          prompt: `How much would you be willing to pay to <strong>avoid</strong> a <strong>${prob}% chance</strong> of experiencing this?`,
         })),
         ...items.map((it) => ({
           id: "cash_" + it.key,
-          title: `Receiving ${money(cash[it.key])}`,
+          title: `Losing ${money(cash[it.key])}`,
           image: "/images/cash.svg",
-          prompt: `How much would you be willing to pay for a <strong>${prob}% chance</strong> of receiving <strong>${money(cash[it.key])}</strong>?`,
+          prompt: `How much would you be willing to pay to <strong>avoid</strong> a <strong>${prob}% chance</strong> of losing <strong>${money(cash[it.key])}</strong>?`,
         })),
       ]);
 

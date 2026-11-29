@@ -2,6 +2,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const os = require("os");
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
@@ -13,19 +14,41 @@ const ITEMS = ["dishes", "shock", "run"];
 const DEFAULT_VALUES = { dishes: 50, shock: 20, run: 15 };
 
 function load() {
-  try {
-    return JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
-  } catch {
-    return [];
+  for (const file of [DATA_FILE, path.join(os.tmpdir(), "poll-responses.json")]) {
+    try {
+      return JSON.parse(fs.readFileSync(file, "utf8"));
+    } catch {}
   }
+  return [];
 }
 let responses = load();
 
-function save() {
-  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
-  const tmp = DATA_FILE + ".tmp";
+// Where responses are actually being written. If DATA_FILE can't be written
+// (read-only disk on some hosts), fall back to the system temp folder.
+let saveTarget = DATA_FILE;
+const FALLBACK_FILE = path.join(os.tmpdir(), "poll-responses.json");
+
+function writeTo(file) {
+  const dir = path.dirname(file);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const tmp = file + ".tmp";
   fs.writeFileSync(tmp, JSON.stringify(responses, null, 2));
-  fs.renameSync(tmp, DATA_FILE);
+  fs.renameSync(tmp, file);
+}
+
+// Saving never fails a request: answers are always kept in memory, and
+// a disk problem is logged instead of shown to participants.
+function save() {
+  try {
+    writeTo(saveTarget);
+  } catch (e) {
+    if (saveTarget !== FALLBACK_FILE) {
+      console.warn(`Can't write ${saveTarget} (${e.code || e.message}); saving to ${FALLBACK_FILE} instead.`);
+      saveTarget = FALLBACK_FILE;
+      return save();
+    }
+    console.error(`Can't save responses to disk (${e.code || e.message}). They are kept in memory only.`);
+  }
 }
 
 function sideAAverages() {
@@ -162,7 +185,8 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith("/api/")) return send(res, 404, { error: "Not found" });
     return serveStatic(req, res, decodeURIComponent(p));
   } catch (e) {
-    return send(res, 400, { error: "Bad request" });
+    console.error(e);
+    return send(res, 400, { error: "Bad request: " + e.message });
   }
 });
 

@@ -52,7 +52,7 @@
       <span class="live"><span class="dot" id="live-dot"></span><span id="live-text">Live · updates every 5s</span></span>
     </div>
     <h1>Results</h1>
-    <p class="lead">Sides B and C priced the same six gambles: one at a 90% chance, the other at a 10% chance. The cash amounts are Side A's average asking prices.</p>
+    <p class="lead">Sides B and C said what they'd pay to avoid the same six risks: Side B a 90% chance, Side C a 10% chance. The cash losses are Side A's average asking prices.</p>
 
     <div class="filters" role="toolbar" aria-label="Chart options">
       <div><label class="lbl">Statistic</label>
@@ -75,10 +75,10 @@
 
     <section class="card panel">
       <div class="panel-head">
-        <div><h2>Willingness to pay</h2><p id="wtp-sub"></p></div>
+        <div><h2>Willingness to pay to avoid</h2><p id="wtp-sub"></p></div>
         <span class="seg" data-ctl="view"><button data-v="grouped" aria-pressed="true">By item</button><button data-v="prob" aria-pressed="false">90% vs 10%</button></span>
       </div>
-      <div class="chart-box"><canvas id="chartW" aria-label="Willingness to pay chart"></canvas><div class="empty" id="emptyW" hidden>No Side B or C responses yet</div></div>
+      <div class="chart-box"><canvas id="chartW" aria-label="Willingness to pay to avoid chart"></canvas><div class="empty" id="emptyW" hidden>No Side B or C responses yet</div></div>
     </section>
 
     <section class="card panel">
@@ -125,8 +125,8 @@
     const SERIES = [
       { side: "B", kind: "exp", label: "Situation · 90%", color: "--s1" },
       { side: "C", kind: "exp", label: "Situation · 10%", color: "--s2" },
-      { side: "B", kind: "cash", label: "Cash · 90%", color: "--s3" },
-      { side: "C", kind: "cash", label: "Cash · 10%", color: "--s4" },
+      { side: "B", kind: "cash", label: "Losing cash · 90%", color: "--s3" },
+      { side: "C", kind: "cash", label: "Losing cash · 10%", color: "--s4" },
     ];
 
     // Values for one item under one series, in the selected unit.
@@ -204,7 +204,7 @@
     function renderW() {
       const unitNote = state.unit === "pct"
         ? "Shown as a share of Side A's value for each item. A risk-neutral person would pay about 90% (Side B) or 10% (Side C)."
-        : "Amount people would pay for the chance at each situation, or at its cash equivalent.";
+        : "Amount people would pay to avoid a chance of each situation, or of losing its cash equivalent.";
       document.getElementById("wtp-sub").textContent = unitNote;
       const any = data.responses.some((r) => r.side !== "A");
       document.getElementById("emptyW").hidden = any;
@@ -229,7 +229,7 @@
           for (const kind of ["exp", "cash"]) {
             const c = css(colors[i]);
             datasets.push({
-              label: `${it.short} · ${kind === "exp" ? "situation" : "cash"}`,
+              label: `${it.short} · ${kind === "exp" ? "situation" : "losing cash"}`,
               data: [agg(values("C", kind, it.key)), agg(values("B", kind, it.key))],
               borderColor: c, backgroundColor: c, borderWidth: 2,
               borderDash: kind === "cash" ? [6, 4] : [],
@@ -242,7 +242,7 @@
         opts.plugins.tooltip.callbacks = { label: (c) => ` ${c.dataset.label}: ${fmt(c.parsed.y)}` };
         opts.plugins.legend.labels.usePointStyle = true;
         upsert("chartW", { type: "line", data: { labels: ["10% chance (Side C)", "90% chance (Side B)"], datasets }, options: opts });
-        document.getElementById("wtp-sub").textContent = unitNote + " Solid lines are situations; dashed lines are cash. A steeper line means a bigger response to the change in probability.";
+        document.getElementById("wtp-sub").textContent = unitNote + " Solid lines are situations; dashed lines are cash losses. A steeper line means a bigger response to the change in probability.";
       }
     }
 
@@ -251,7 +251,7 @@
       if (!sel.options.length) {
         sel.innerHTML = items.flatMap((it) => [
           `<option value="${it.key}">${it.short}</option>`,
-          `<option value="cash_${it.key}">Cash equal to ${it.short.toLowerCase()}</option>`,
+          `<option value="cash_${it.key}">Losing cash · ${it.short.toLowerCase()}</option>`,
         ]).join("");
       }
       const q = sel.value, kind = q.startsWith("cash_") ? "cash" : "exp", key = q.replace("cash_", "");

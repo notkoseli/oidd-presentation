@@ -5,7 +5,7 @@ A small poll website with no dependencies. Participants pick **Side A**, **Side 
 | Side | What participants answer |
 |---|---|
 | **A** | How much they would expect to be paid for each of the 3 situations. |
-| **B** | How much they would pay for a **90% chance** of each situation, and for a 90% chance of receiving each Side A average in cash (6 questions, random order). |
+| **B** | How much they would pay to **avoid a 90% chance** of each situation, and to avoid a 90% chance of losing each Side A average in cash (6 questions, random order). |
 | **C** | The same 6 questions with a **10% chance**. |
 
 Situations: washing dishes for a 20-person dinner, receiving a small electric shock, running 1 mile.
@@ -34,7 +34,7 @@ Any host that runs Node works (Render, Railway, Fly.io, a VM). Start command: `n
 
 Environment variables:
 - `ADMIN_KEY`: a password for the "Reset all responses" button on the results page. With no key set, reset is disabled.
-- `DATA_FILE`: where responses are saved (default `data/responses.json`). On hosts with temporary disks (for example Render's free tier), responses are lost on redeploy or restart, so point this at a persistent disk or download the CSV after the session.
+- `DATA_FILE`: where responses are saved (default `data/responses.json`). If that location can't be written, the server saves to the system temp folder instead and logs a warning. On hosts with temporary disks (for example Render's free tier), responses are lost on redeploy or restart, so point this at a persistent disk or download the CSV after the session.
 
 ## Customizing
 
