@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Poll Survey</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main class="wrap">
+    <div class="topbar">
+      <a href="/" class="small">← Back</a>
+      <span class="badge" id="badge"></span>
+    </div>
+    <div id="app"><p class="muted">Loading…</p></div>
+  </main>
+
+  <script src="/common.js"></script>
+  <script>
+    const { items, money } = window.POLL;
+    const side = new URLSearchParams(location.search).get("side");
+    const app = document.getElementById("app");
+
+    if (!["A", "B", "C"].includes(side)) location.replace("/");
+    document.getElementById("badge").textContent = "Side " + side;
+    document.title = "Side " + side + " · Poll";
+
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+    function moneyField(id) {
+      return `<label class="money-input" id="wrap-${id}"><span>$</span>
+        <input id="in-${id}" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00" aria-label="Dollar amount" /></label>`;
+    }
+
+    function readMoney(id) {
+      const el = document.getElementById("in-" + id);
+      const raw = el.value.trim();
+      const v = Number(raw);
+      const ok = raw !== "" && Number.isFinite(v) && v >= 0;
+      document.getElementById("wrap-" + id).classList.toggle("invalid", !ok);
+      return ok ? Math.round(v * 100) / 100 : null;
+    }
+
+    function shuffle(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    async function submit(payload, btn) {
+      btn.disabled = true;
+      const err = document.getElementById("err");
+      err.textContent = "";
+      try {
+        const r = await fetch("/api/responses", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!r.ok) throw new Error((await r.json()).error || "Something went wrong");
+        app.innerHTML = `<div class="card done"><div class="check">✅</div>
+          <h1>Thanks!</h1><p class="lead">Your answers were recorded.</p>
+          <a class="btn" href="/results.html">See the results</a></div>`;
+        window.scrollTo(0, 0);
+      } catch (e) {
+        err.textContent = "Couldn't submit: " + e.message;
+        btn.disabled = false;
+      }
+    }
+
+    // ---------- Side A: all three situations on one page ----------
+    function renderA() {
+      app.innerHTML = `
+        <h1>How much would you need to be paid?</h1>
+        <p class="lead">For each situation, enter the amount of money you would expect to be paid to do it.</p>
+        <div class="q-list">
+          ${items.map((it, i) => `
+            <div class="card q">
+              <img src="${it.image}" alt="" />
+              <div class="body">
+                <div class="num">Situation ${i + 1} of ${items.length}</div>
+                <h2>${esc(it.title)}</h2>
+                <p class="prompt">How much would you expect to be paid for this?</p>
+                ${moneyField(it.key)}
+              </div>
+            </div>`).join("")}
+        </div>
+        <div class="nav"><span></span><button class="btn" id="submit">Submit answers</button></div>
+        <div class="error" id="err"></div>`;
+
+      document.getElementById("submit").onclick = (e) => {
+        const answers = {};
+        let missing = false;
+        for (const it of items) {
+          const v = readMoney(it.key);
+          if (v === null) missing = true;
+          answers[it.key] = v;
+        }
+        if (missing) return (document.getElementById("err").textContent = "Please enter an amount for every situation.");
+        submit({ side: "A", answers }, e.currentTarget);
+      };
+    }
+
+    // ---------- Sides B & C: six randomized questions, one at a time ----------
+    async function renderLottery() {
+      const prob = window.POLL.sides[side].prob;
+      let cfg;
+      try {
+        cfg = await (await fetch("/api/config")).json();
+      } catch {
+        app.innerHTML = `<p class="error">Couldn't load the poll. Please refresh.</p>`;
+        return;
+      }
+      const cash = cfg.averages.values;
+
+      const questions = shuffle([
+        ...items.map((it) => ({
+          id: it.key,
+          title: it.title,
+          image: it.image,
+          prompt: `How much would you be willing to pay for a <strong>${prob}% chance</strong> of experiencing this?`,
+        })),
+        ...items.map((it) => ({
+          id: "cash_" + it.key,
+          title: `Receiving ${money(cash[it.key])}`,
+          image: "/images/cash.svg",
+          prompt: `How much would you be willing to pay for a <strong>${prob}% chance</strong> of receiving <strong>${money(cash[it.key])}</strong>?`,
+        })),
+      ]);
+
+      const answers = {};
+      let idx = 0;
+
+      function show() {
+        const q = questions[idx];
+        const last = idx === questions.length - 1;
+        app.innerHTML = `
+          <div class="progress"><div style="width:${(idx / questions.length) * 100}%"></div></div>
+          <p class="muted small" style="margin:0 0 12px">Question ${idx + 1} of ${questions.length}</p>
+          <div class="card q">
+            <img src="${q.image}" alt="" />
+            <div class="body">
+              <h2>${esc(q.title)}</h2>
+              <p class="prompt">${q.prompt}</p>
+              ${moneyField(q.id)}
+            </div>
+          </div>
+          <div class="nav">
+            <button class="btn ghost" id="back" ${idx === 0 ? "disabled" : ""}>Back</button>
+            <button class="btn" id="next">${last ? "Submit answers" : "Next"}</button>
+          </div>
+          <div class="error" id="err"></div>`;
+
+        const input = document.getElementById("in-" + q.id);
+        if (answers[q.id] != null) input.value = answers[q.id];
+        input.focus();
+        input.addEventListener("keydown", (e) => e.key === "Enter" && document.getElementById("next").click());
+
+        document.getElementById("back").onclick = () => {
+          const v = readMoney(q.id);
+          if (v !== null) answers[q.id] = v;
+          idx--;
+          show();
+        };
+        document.getElementById("next").onclick = (e) => {
+          const v = readMoney(q.id);
+          if (v === null) return (document.getElementById("err").textContent = "Please enter an amount (0 is fine).");
+          answers[q.id] = v;
+          if (!last) {
+            idx++;
+            return show();
+          }
+          submit({ side, answers, cashAmounts: cash, order: questions.map((x) => x.id) }, e.currentTarget);
+        };
+      }
+      show();
+    }
+
+    side === "A" ? renderA() : renderLottery();
+  </script>
+</body>
+</html>

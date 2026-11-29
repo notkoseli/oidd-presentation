@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Poll Results</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    :root {
+      --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+      --grid: #e8eaee;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) { --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --grid: #2c2e33; }
+    }
+    :root[data-theme="dark"] { --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --grid: #2c2e33; }
+
+    .filters { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 0 0 20px; }
+    .seg { display: inline-flex; background: var(--surface-2); border-radius: 10px; padding: 3px; }
+    .seg button {
+      appearance: none; border: 0; background: transparent; color: var(--text-2); font: inherit; font-size: .875rem;
+      font-weight: 600; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+    }
+    .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+    .filters label.lbl { font-size: .8rem; font-weight: 700; color: var(--text-2); text-transform: uppercase; letter-spacing: .05em; margin-right: 6px; }
+    select { font: inherit; font-size: .9rem; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .tile { padding: 16px 18px; }
+    .tile .k { font-size: .8rem; color: var(--text-2); font-weight: 600; }
+    .tile .v { font-size: 1.9rem; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+    .panel { padding: 20px 20px 16px; margin-bottom: 20px; }
+    .panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .panel-head p { margin: 2px 0 0; color: var(--text-2); font-size: .9rem; max-width: 60ch; }
+    .chart-box { position: relative; height: 340px; }
+    .empty[hidden] { display: none; }
+    .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-2); font-size: .95rem; pointer-events: none; }
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
+    th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: var(--text-2); font-weight: 600; font-size: .8rem; }
+    .table-scroll { overflow-x: auto; }
+    details summary { cursor: pointer; color: var(--text-2); font-size: .875rem; }
+    .live { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--text-2); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #0aac23; }
+    .dot.off { background: var(--border); }
+  </style>
+</head>
+<body>
+  <main class="wrap wide">
+    <div class="topbar">
+      <a href="/" class="small">← Back to poll</a>
+      <span class="live"><span class="dot" id="live-dot"></span><span id="live-text">Live · updates every 5s</span></span>
+    </div>
+    <h1>Results</h1>
+    <p class="lead">Sides B and C priced the same six gambles: one at a 90% chance, the other at a 10% chance. The cash amounts are Side A's average asking prices.</p>
+
+    <div class="filters" role="toolbar" aria-label="Chart options">
+      <div><label class="lbl">Statistic</label>
+        <span class="seg" data-ctl="stat"><button data-v="mean" aria-pressed="true">Mean</button><button data-v="median" aria-pressed="false">Median</button></span></div>
+      <div><label class="lbl">Units</label>
+        <span class="seg" data-ctl="unit"><button data-v="usd" aria-pressed="true">Dollars</button><button data-v="pct" aria-pressed="false">% of Side A value</button></span></div>
+      <div><label class="lbl">Live</label>
+        <span class="seg" data-ctl="live"><button data-v="on" aria-pressed="true">On</button><button data-v="off" aria-pressed="false">Off</button></span></div>
+      <a class="btn small ghost" href="/api/export.csv" style="text-decoration:none">Download CSV</a>
+    </div>
+
+    <div class="tiles" id="tiles"></div>
+
+    <section class="card panel">
+      <div class="panel-head">
+        <div><h2>Side A: expected pay</h2><p>What people said they'd need to be paid for each situation. These averages become the cash prizes in Sides B and C.</p></div>
+      </div>
+      <div class="chart-box"><canvas id="chartA" aria-label="Side A expected pay by situation"></canvas><div class="empty" id="emptyA" hidden>No Side A responses yet</div></div>
+    </section>
+
+    <section class="card panel">
+      <div class="panel-head">
+        <div><h2>Willingness to pay</h2><p id="wtp-sub"></p></div>
+        <span class="seg" data-ctl="view"><button data-v="grouped" aria-pressed="true">By item</button><button data-v="prob" aria-pressed="false">90% vs 10%</button></span>
+      </div>
+      <div class="chart-box"><canvas id="chartW" aria-label="Willingness to pay chart"></canvas><div class="empty" id="emptyW" hidden>No Side B or C responses yet</div></div>
+    </section>
+
+    <section class="card panel">
+      <div class="panel-head">
+        <div><h2>Individual answers</h2><p>Each dot is one person's answer. The bar marks the selected statistic.</p></div>
+        <select id="dist-q" aria-label="Question to show"></select>
+      </div>
+      <div class="chart-box"><canvas id="chartD" aria-label="Distribution of individual answers"></canvas><div class="empty" id="emptyD" hidden>No answers to this question yet</div></div>
+    </section>
+
+    <section class="card panel">
+      <div class="panel-head"><div><h2>Summary table</h2><p id="table-sub"></p></div></div>
+      <div class="table-scroll"><table id="table"></table></div>
+    </section>
+
+    <details>
+      <summary>Admin: reset all responses</summary>
+      <p class="small muted">Deletes every response. You need the <code>ADMIN_KEY</code> the server was started with.</p>
+      <input id="admin-key" type="password" placeholder="Admin key" style="font:inherit;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text)" />
+      <button class="btn small" id="reset" style="background:var(--danger)">Reset</button>
+      <span id="reset-msg" class="small"></span>
+    </details>
+  </main>
+
+  <script src="/vendor/chart.umd.min.js"></script>
+  <script src="/common.js"></script>
+  <script>
+    const { items, money } = window.POLL;
+    const state = { stat: "mean", unit: "usd", view: "grouped", live: "on" };
+    let data = { responses: [], averages: { values: {}, basedOn: 0 } };
+    const charts = {};
+
+    const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+    const mean = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : NaN);
+    const median = (a) => {
+      if (!a.length) return NaN;
+      const s = a.slice().sort((x, y) => x - y), m = s.length >> 1;
+      return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+    };
+    const agg = (a) => (state.stat === "mean" ? mean(a) : median(a));
+    const fmt = (v) => (!Number.isFinite(v) ? "–" : state.unit === "pct" ? v.toFixed(0) + "%" : money(Math.round(v * 100) / 100));
+
+    // Series: each one a (side, kind) combination. Fixed color order.
+    const SERIES = [
+      { side: "B", kind: "exp", label: "Situation · 90%", color: "--s1" },
+      { side: "C", kind: "exp", label: "Situation · 10%", color: "--s2" },
+      { side: "B", kind: "cash", label: "Cash · 90%", color: "--s3" },
+      { side: "C", kind: "cash", label: "Cash · 10%", color: "--s4" },
+    ];
+
+    // Values for one item under one series, in the selected unit.
+    function values(side, kind, key) {
+      return data.responses
+        .filter((r) => r.side === side)
+        .map((r) => {
+          const v = r.answers[kind === "cash" ? "cash_" + key : key];
+          if (!Number.isFinite(v)) return null;
+          if (state.unit === "usd") return v;
+          const base = r.cashAmounts?.[key];
+          return base > 0 ? (v / base) * 100 : null;
+        })
+        .filter((v) => v !== null);
+    }
+    function aValues(key) {
+      return data.responses.filter((r) => r.side === "A").map((r) => r.answers[key]).filter(Number.isFinite);
+    }
+
+    function baseOptions(yTitle) {
+      const text2 = css("--text-2"), grid = css("--grid");
+      return {
+        responsive: true, maintainAspectRatio: false, animation: { duration: 300 },
+        interaction: { mode: "nearest", intersect: true },
+        plugins: {
+          legend: { position: "top", align: "start", labels: { color: css("--text"), usePointStyle: true, pointStyle: "rectRounded", boxWidth: 10, boxHeight: 10, padding: 16 } },
+          tooltip: {
+            backgroundColor: css("--surface"), titleColor: css("--text"), bodyColor: css("--text"),
+            borderColor: css("--border"), borderWidth: 1, padding: 10, usePointStyle: true,
+          },
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: text2 }, border: { color: grid } },
+          y: {
+            beginAtZero: true, grid: { color: grid }, border: { display: false },
+            ticks: { color: text2, callback: (v) => (state.unit === "pct" && yTitle !== "A" ? v + "%" : "$" + v) },
+          },
+        },
+      };
+    }
+
+    function upsert(id, config) {
+      // Rebuild rather than mutate: swapping chart types/options in place is unreliable in Chart.js.
+      const first = !charts[id];
+      if (!first) charts[id].destroy();
+      if (!first) config.options.animation = false;
+      charts[id] = new Chart(document.getElementById(id), config);
+    }
+
+    const barStyle = (color) => ({
+      backgroundColor: css(color), borderRadius: 4, borderSkipped: "start",
+      borderColor: css("--surface"), borderWidth: 0, categoryPercentage: 0.72, barPercentage: 0.92, maxBarThickness: 56,
+    });
+
+    function renderTiles() {
+      const n = (s) => data.responses.filter((r) => r.side === s).length;
+      const tiles = [["Total responses", data.responses.length], ["Side A", n("A")], ["Side B · 90%", n("B")], ["Side C · 10%", n("C")]];
+      document.getElementById("tiles").innerHTML = tiles
+        .map(([k, v]) => `<div class="card tile"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
+    }
+
+    function renderA() {
+      const vals = items.map((it) => agg(aValues(it.key)));
+      document.getElementById("emptyA").hidden = vals.some(Number.isFinite);
+      const opts = baseOptions("A");
+      opts.plugins.legend.display = false;
+      opts.plugins.tooltip.callbacks = { label: (c) => ` ${state.stat === "mean" ? "Mean" : "Median"}: ${money(Math.round(c.parsed.y * 100) / 100)}  (n=${aValues(items[c.dataIndex].key).length})` };
+      upsert("chartA", {
+        type: "bar",
+        data: { labels: items.map((i) => i.short), datasets: [{ label: "Expected pay", data: vals, ...barStyle("--s1"), maxBarThickness: 80 }] },
+        options: opts,
+      });
+    }
+
+    function renderW() {
+      const unitNote = state.unit === "pct"
+        ? "Shown as a share of Side A's value for each item. A risk-neutral person would pay about 90% (Side B) or 10% (Side C)."
+        : "Amount people would pay for the chance at each situation, or at its cash equivalent.";
+      document.getElementById("wtp-sub").textContent = unitNote;
+      const any = data.responses.some((r) => r.side !== "A");
+      document.getElementById("emptyW").hidden = any;
+      const opts = baseOptions("W");
+      const nOf = (side) => data.responses.filter((r) => r.side === side).length;
+
+      if (state.view === "grouped") {
+        opts.plugins.tooltip.callbacks = { label: (c) => ` ${c.dataset.label}: ${fmt(c.parsed.y)}  (n=${nOf(SERIES[c.datasetIndex].side)})` };
+        upsert("chartW", {
+          type: "bar",
+          data: {
+            labels: items.map((i) => i.short),
+            datasets: SERIES.map((s) => ({ label: s.label, data: items.map((it) => agg(values(s.side, s.kind, it.key))), ...barStyle(s.color) })),
+          },
+          options: opts,
+        });
+      } else {
+        // One line per item and kind, across the two probabilities.
+        const colors = ["--s1", "--s2", "--s3"];
+        const datasets = [];
+        items.forEach((it, i) => {
+          for (const kind of ["exp", "cash"]) {
+            const c = css(colors[i]);
+            datasets.push({
+              label: `${it.short} · ${kind === "exp" ? "situation" : "cash"}`,
+              data: [agg(values("C", kind, it.key)), agg(values("B", kind, it.key))],
+              borderColor: c, backgroundColor: c, borderWidth: 2,
+              borderDash: kind === "cash" ? [6, 4] : [],
+              pointRadius: 5, pointHoverRadius: 7, pointBorderColor: css("--surface"), pointBorderWidth: 2,
+              pointStyle: kind === "cash" ? "rectRounded" : "circle", tension: 0,
+            });
+          }
+        });
+        opts.interaction = { mode: "index", intersect: false };
+        opts.plugins.tooltip.callbacks = { label: (c) => ` ${c.dataset.label}: ${fmt(c.parsed.y)}` };
+        opts.plugins.legend.labels.usePointStyle = true;
+        upsert("chartW", { type: "line", data: { labels: ["10% chance (Side C)", "90% chance (Side B)"], datasets }, options: opts });
+        document.getElementById("wtp-sub").textContent = unitNote + " Solid lines are situations; dashed lines are cash. A steeper line means a bigger response to the change in probability.";
+      }
+    }
+
+    function renderD() {
+      const sel = document.getElementById("dist-q");
+      if (!sel.options.length) {
+        sel.innerHTML = items.flatMap((it) => [
+          `<option value="${it.key}">${it.short}</option>`,
+          `<option value="cash_${it.key}">Cash equal to ${it.short.toLowerCase()}</option>`,
+        ]).join("");
+      }
+      const q = sel.value, kind = q.startsWith("cash_") ? "cash" : "exp", key = q.replace("cash_", "");
+      const groups = [
+        { label: "Side B · 90%", side: "B", color: kind === "exp" ? "--s1" : "--s3" },
+        { label: "Side C · 10%", side: "C", color: kind === "exp" ? "--s2" : "--s4" },
+      ];
+      // Side A's asking prices only make sense next to situation answers in dollars.
+      if (kind === "exp" && state.unit === "usd") groups.unshift({ label: "Side A · asking price", side: "A", color: "--s3" });
+      const labels = groups.map((g) => g.label);
+      const pts = [], stats = [];
+      groups.forEach((g, gi) => {
+        const vals = g.side === "A" ? aValues(key) : values(g.side, kind, key);
+        vals.forEach((v, i) => pts.push({ x: gi + ((i * 0.6180339) % 1 - 0.5) * 0.5, y: v, g: gi }));
+        stats.push(agg(vals));
+      });
+      document.getElementById("emptyD").hidden = pts.length > 0;
+      const opts = baseOptions("D");
+      opts.plugins.legend.display = false;
+      opts.scales.x = { type: "linear", min: -0.6, max: groups.length - 0.4, grid: { display: false }, border: { color: css("--grid") },
+        ticks: { stepSize: 1, color: css("--text-2"), callback: (v) => (Number.isInteger(v) ? labels[v] : "") } };
+      opts.plugins.tooltip.callbacks = {
+        title: (c) => labels[Math.round(c[0].parsed.x)],
+        label: (c) => (c.dataset.type === "bar" ? ` ${state.stat}: ${fmt(c.parsed.y)}` : ` Answer: ${fmt(c.parsed.y)}`),
+      };
+      upsert("chartD", {
+        type: "scatter",
+        data: {
+          datasets: [
+            { type: "scatter", label: "Answers", data: pts,
+              backgroundColor: pts.map((p) => css(groups[p.g].color) + "cc"), borderColor: css("--surface"), borderWidth: 1.5, pointRadius: 5, pointHoverRadius: 7 },
+            { type: "scatter", label: "Statistic", data: stats.map((s, i) => ({ x: i, y: s })).filter((p) => Number.isFinite(p.y)),
+              pointStyle: "line", pointRadius: 28, pointHoverRadius: 30, borderColor: css("--text"), borderWidth: 3, backgroundColor: css("--text") },
+          ],
+        },
+        options: opts,
+      });
+    }
+
+    function renderTable() {
+      document.getElementById("table-sub").textContent =
+        `${state.stat === "mean" ? "Means" : "Medians"}${state.unit === "pct" ? " as % of Side A value" : ""}. n = number of answers.`;
+      const head = `<tr><th>Item</th><th>Side A asking</th>${SERIES.map((s) => `<th>${s.label}</th>`).join("")}</tr>`;
+      const rows = items.map((it) => {
+        const a = aValues(it.key);
+        const cells = SERIES.map((s) => {
+          const v = values(s.side, s.kind, it.key);
+          return `<td>${fmt(agg(v))} <span class="muted small">n=${v.length}</span></td>`;
+        });
+        return `<tr><td>${it.short}</td><td>${money(Math.round(agg(a) * 100) / 100)} <span class="muted small">n=${a.length}</span></td>${cells.join("")}</tr>`;
+      });
+      document.getElementById("table").innerHTML = `<thead>${head}</thead><tbody>${rows.join("")}</tbody>`;
+    }
+
+    function renderAll() {
+      renderTiles(); renderA(); renderW(); renderD(); renderTable();
+    }
+
+    async function load() {
+      try {
+        data = await (await fetch("/api/responses")).json();
+        renderAll();
+      } catch (e) { console.error(e); }
+    }
+
+    document.querySelectorAll(".seg").forEach((seg) => {
+      seg.addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        seg.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+        state[seg.dataset.ctl] = b.dataset.v;
+        if (seg.dataset.ctl === "live") {
+          document.getElementById("live-dot").classList.toggle("off", b.dataset.v === "off");
+          document.getElementById("live-text").textContent = b.dataset.v === "on" ? "Live · updates every 5s" : "Live updates paused";
+        } else renderAll();
+      });
+    });
+    document.getElementById("dist-q").addEventListener("change", renderD);
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+      Object.values(charts).forEach((c) => c.destroy());
+      for (const k in charts) delete charts[k];
+      renderAll();
+    });
+
+    document.getElementById("reset").onclick = async () => {
+      if (!confirm("Delete ALL responses? This cannot be undone.")) return;
+      const r = await fetch("/api/reset", { method: "POST", headers: { "x-admin-key": document.getElementById("admin-key").value } });
+      document.getElementById("reset-msg").textContent = r.ok ? "All responses deleted." : "Wrong admin key.";
+      if (r.ok) load();
+    };
+
+    load();
+    setInterval(() => state.live === "on" && !document.hidden && load(), 5000);
+  </script>
+</body>
+</html>

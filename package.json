@@ -1,0 +1,13 @@
+{
+  "name": "oidd-presentation-poll",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Three-sided willingness-to-pay poll with live results",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
