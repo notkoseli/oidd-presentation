@@ -14,10 +14,8 @@ The cash amounts in Sides B and C are the **live Side A averages**, rounded to w
 
 The **results page** (`/results.html`) updates every 5 seconds and has:
 - response counts per side
-- Side A's average and median asking prices
-- willingness to pay, grouped by item, or as a 90%-vs-10% line chart
-- a dollars vs. "% of Side A value" toggle (a risk-neutral person would pay about 90% or 10%)
-- a dot plot of every individual answer
+- a "Situation vs. its cash value" bar chart: at 10% (Side C) and 90% (Side B), what people would pay to avoid each situation compared with avoiding the loss of its Side A cash value, with ±1 standard-error bars (all three situations averaged, or one at a time)
+- mean/median and dollars/"% of Side A value" toggles
 - a summary table and a CSV download
 
 ## Run locally

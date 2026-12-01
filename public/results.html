@@ -75,29 +75,6 @@
     </section>
 
     <section class="card panel">
-      <div class="panel-head">
-        <div><h2>Side A: expected pay</h2><p>What people said they'd need to be paid for each situation. These averages become the cash prizes in Sides B and C.</p></div>
-      </div>
-      <div class="chart-box"><canvas id="chartA" aria-label="Side A expected pay by situation"></canvas><div class="empty" id="emptyA" hidden>No Side A responses yet</div></div>
-    </section>
-
-    <section class="card panel">
-      <div class="panel-head">
-        <div><h2>Willingness to pay to avoid</h2><p id="wtp-sub"></p></div>
-        <span class="seg" data-ctl="view"><button data-v="grouped" aria-pressed="true">By item</button><button data-v="prob" aria-pressed="false">90% vs 10%</button></span>
-      </div>
-      <div class="chart-box"><canvas id="chartW" aria-label="Willingness to pay to avoid chart"></canvas><div class="empty" id="emptyW" hidden>No Side B or C responses yet</div></div>
-    </section>
-
-    <section class="card panel">
-      <div class="panel-head">
-        <div><h2>Individual answers</h2><p>Each dot is one person's answer. The bar marks the selected statistic.</p></div>
-        <select id="dist-q" aria-label="Question to show"></select>
-      </div>
-      <div class="chart-box"><canvas id="chartD" aria-label="Distribution of individual answers"></canvas><div class="empty" id="emptyD" hidden>No answers to this question yet</div></div>
-    </section>
-
-    <section class="card panel">
       <div class="panel-head"><div><h2>Summary table</h2><p id="table-sub"></p></div></div>
       <div class="table-scroll"><table id="table"></table></div>
     </section>
@@ -115,7 +92,7 @@
   <script src="/common.js"></script>
   <script>
     const { items, money } = window.POLL;
-    const state = { stat: "mean", unit: "usd", view: "grouped", live: "on" };
+    const state = { stat: "mean", unit: "usd", live: "on" };
     let data = { responses: [], averages: { values: {}, basedOn: 0 } };
     const charts = {};
 
@@ -285,109 +262,6 @@
         .map(([k, v]) => `<div class="card tile"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
     }
 
-    function renderA() {
-      const vals = items.map((it) => agg(aValues(it.key)));
-      document.getElementById("emptyA").hidden = vals.some(Number.isFinite);
-      const opts = baseOptions("A");
-      opts.plugins.legend.display = false;
-      opts.plugins.tooltip.callbacks = { label: (c) => ` ${state.stat === "mean" ? "Mean" : "Median"}: ${money(Math.round(c.parsed.y * 100) / 100)}  (n=${aValues(items[c.dataIndex].key).length})` };
-      upsert("chartA", {
-        type: "bar",
-        data: { labels: items.map((i) => i.short), datasets: [{ label: "Expected pay", data: vals, ...barStyle("--s1"), maxBarThickness: 80 }] },
-        options: opts,
-      });
-    }
-
-    function renderW() {
-      const unitNote = state.unit === "pct"
-        ? "Shown as a share of Side A's value for each item. A risk-neutral person would pay about 90% (Side B) or 10% (Side C)."
-        : "Amount people would pay to avoid a chance of each situation, or of losing its cash equivalent.";
-      document.getElementById("wtp-sub").textContent = unitNote;
-      const any = data.responses.some((r) => r.side !== "A");
-      document.getElementById("emptyW").hidden = any;
-      const opts = baseOptions("W");
-      const nOf = (side) => data.responses.filter((r) => r.side === side).length;
-
-      if (state.view === "grouped") {
-        opts.plugins.tooltip.callbacks = { label: (c) => ` ${c.dataset.label}: ${fmt(c.parsed.y)}  (n=${nOf(SERIES[c.datasetIndex].side)})` };
-        upsert("chartW", {
-          type: "bar",
-          data: {
-            labels: items.map((i) => i.short),
-            datasets: SERIES.map((s) => ({ label: s.label, data: items.map((it) => agg(values(s.side, s.kind, it.key))), ...barStyle(s.color) })),
-          },
-          options: opts,
-        });
-      } else {
-        // One line per item and kind, across the two probabilities.
-        const colors = ["--s1", "--s2", "--s3"];
-        const datasets = [];
-        items.forEach((it, i) => {
-          for (const kind of ["exp", "cash"]) {
-            const c = css(colors[i]);
-            datasets.push({
-              label: `${it.short} · ${kind === "exp" ? "situation" : "losing cash"}`,
-              data: [agg(values("C", kind, it.key)), agg(values("B", kind, it.key))],
-              borderColor: c, backgroundColor: c, borderWidth: 2,
-              borderDash: kind === "cash" ? [6, 4] : [],
-              pointRadius: 5, pointHoverRadius: 7, pointBorderColor: css("--surface"), pointBorderWidth: 2,
-              pointStyle: kind === "cash" ? "rectRounded" : "circle", tension: 0,
-            });
-          }
-        });
-        opts.interaction = { mode: "index", intersect: false };
-        opts.plugins.tooltip.callbacks = { label: (c) => ` ${c.dataset.label}: ${fmt(c.parsed.y)}` };
-        opts.plugins.legend.labels.usePointStyle = true;
-        upsert("chartW", { type: "line", data: { labels: ["10% chance (Side C)", "90% chance (Side B)"], datasets }, options: opts });
-        document.getElementById("wtp-sub").textContent = unitNote + " Solid lines are situations; dashed lines are cash losses. A steeper line means a bigger response to the change in probability.";
-      }
-    }
-
-    function renderD() {
-      const sel = document.getElementById("dist-q");
-      if (!sel.options.length) {
-        sel.innerHTML = items.flatMap((it) => [
-          `<option value="${it.key}">${it.short}</option>`,
-          `<option value="cash_${it.key}">Losing cash · ${it.short.toLowerCase()}</option>`,
-        ]).join("");
-      }
-      const q = sel.value, kind = q.startsWith("cash_") ? "cash" : "exp", key = q.replace("cash_", "");
-      const groups = [
-        { label: "Side B · 90%", side: "B", color: kind === "exp" ? "--s1" : "--s3" },
-        { label: "Side C · 10%", side: "C", color: kind === "exp" ? "--s2" : "--s4" },
-      ];
-      // Side A's asking prices only make sense next to situation answers in dollars.
-      if (kind === "exp" && state.unit === "usd") groups.unshift({ label: "Side A · asking price", side: "A", color: "--s3" });
-      const labels = groups.map((g) => g.label);
-      const pts = [], stats = [];
-      groups.forEach((g, gi) => {
-        const vals = g.side === "A" ? aValues(key) : values(g.side, kind, key);
-        vals.forEach((v, i) => pts.push({ x: gi + ((i * 0.6180339) % 1 - 0.5) * 0.5, y: v, g: gi }));
-        stats.push(agg(vals));
-      });
-      document.getElementById("emptyD").hidden = pts.length > 0;
-      const opts = baseOptions("D");
-      opts.plugins.legend.display = false;
-      opts.scales.x = { type: "linear", min: -0.6, max: groups.length - 0.4, grid: { display: false }, border: { color: css("--grid") },
-        ticks: { stepSize: 1, color: css("--text-2"), callback: (v) => (Number.isInteger(v) ? labels[v] : "") } };
-      opts.plugins.tooltip.callbacks = {
-        title: (c) => labels[Math.round(c[0].parsed.x)],
-        label: (c) => (c.dataset.type === "bar" ? ` ${state.stat}: ${fmt(c.parsed.y)}` : ` Answer: ${fmt(c.parsed.y)}`),
-      };
-      upsert("chartD", {
-        type: "scatter",
-        data: {
-          datasets: [
-            { type: "scatter", label: "Answers", data: pts,
-              backgroundColor: pts.map((p) => css(groups[p.g].color) + "cc"), borderColor: css("--surface"), borderWidth: 1.5, pointRadius: 5, pointHoverRadius: 7 },
-            { type: "scatter", label: "Statistic", data: stats.map((s, i) => ({ x: i, y: s })).filter((p) => Number.isFinite(p.y)),
-              pointStyle: "line", pointRadius: 28, pointHoverRadius: 30, borderColor: css("--text"), borderWidth: 3, backgroundColor: css("--text") },
-          ],
-        },
-        options: opts,
-      });
-    }
-
     function renderTable() {
       document.getElementById("table-sub").textContent =
         `${state.stat === "mean" ? "Means" : "Medians"}${state.unit === "pct" ? " as % of Side A value" : ""}. n = number of answers.`;
@@ -404,7 +278,7 @@
     }
 
     function renderAll() {
-      renderTiles(); renderP(); renderA(); renderW(); renderD(); renderTable();
+      renderTiles(); renderP(); renderTable();
     }
 
     async function load() {
@@ -426,7 +300,6 @@
         } else renderAll();
       });
     });
-    document.getElementById("dist-q").addEventListener("change", renderD);
     document.getElementById("cmp-item").addEventListener("change", renderP);
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
       Object.values(charts).forEach((c) => c.destroy());
