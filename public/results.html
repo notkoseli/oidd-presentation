@@ -68,6 +68,14 @@
 
     <section class="card panel">
       <div class="panel-head">
+        <div><h2>Situation vs. its cash value</h2><p id="cmp-sub"></p></div>
+        <select id="cmp-item" aria-label="Situation to compare"></select>
+      </div>
+      <div class="chart-box" style="height:400px"><canvas id="chartP" aria-label="Willingness to pay to avoid each situation versus its cash value, at 10% and 90% probability"></canvas><div class="empty" id="emptyP" hidden>No Side B or C responses yet</div></div>
+    </section>
+
+    <section class="card panel">
+      <div class="panel-head">
         <div><h2>Side A: expected pay</h2><p>What people said they'd need to be paid for each situation. These averages become the cash prizes in Sides B and C.</p></div>
       </div>
       <div class="chart-box"><canvas id="chartA" aria-label="Side A expected pay by situation"></canvas><div class="empty" id="emptyA" hidden>No Side A responses yet</div></div>
@@ -129,19 +137,108 @@
       { side: "C", kind: "cash", label: "Losing cash · 10%", color: "--s4" },
     ];
 
+    // One answer from one response, in the selected unit (null if missing).
+    function answerOf(r, kind, key) {
+      const v = r.answers[kind === "cash" ? "cash_" + key : key];
+      if (!Number.isFinite(v)) return null;
+      if (state.unit === "usd") return v;
+      const base = r.cashAmounts?.[key];
+      return base > 0 ? (v / base) * 100 : null;
+    }
     // Values for one item under one series, in the selected unit.
     function values(side, kind, key) {
+      return data.responses.filter((r) => r.side === side).map((r) => answerOf(r, kind, key)).filter((v) => v !== null);
+    }
+    // One number per participant: their answer for one item, or the average of
+    // their answers across all three items (so each person counts once).
+    function personValues(side, kind, key) {
+      if (key !== "all") return values(side, kind, key);
       return data.responses
         .filter((r) => r.side === side)
-        .map((r) => {
-          const v = r.answers[kind === "cash" ? "cash_" + key : key];
-          if (!Number.isFinite(v)) return null;
-          if (state.unit === "usd") return v;
-          const base = r.cashAmounts?.[key];
-          return base > 0 ? (v / base) * 100 : null;
-        })
-        .filter((v) => v !== null);
+        .map((r) => items.map((it) => answerOf(r, kind, it.key)))
+        .filter((vals) => vals.every((v) => v !== null))
+        .map(mean);
     }
+    const stdErr = (a) => {
+      if (a.length < 2) return 0;
+      const m = mean(a);
+      return Math.sqrt(a.reduce((s, v) => s + (v - m) ** 2, 0) / (a.length - 1) / a.length);
+    };
+
+    // Draws ±1 standard-error whiskers on bars whose dataset has an `errors` array.
+    const errorBars = {
+      id: "errorBars",
+      afterDatasetsDraw(chart) {
+        const { ctx, scales: { y } } = chart;
+        ctx.save();
+        ctx.strokeStyle = css("--text");
+        ctx.lineWidth = 1.5;
+        chart.data.datasets.forEach((ds, di) => {
+          if (!ds.errors || !chart.isDatasetVisible(di)) return;
+          chart.getDatasetMeta(di).data.forEach((bar, i) => {
+            const v = ds.data[i], e = ds.errors[i];
+            if (!Number.isFinite(v) || !(e > 0)) return;
+            const top = y.getPixelForValue(v + e), bot = y.getPixelForValue(Math.max(0, v - e));
+            const cap = Math.min(10, bar.width / 4);
+            ctx.beginPath();
+            ctx.moveTo(bar.x, bot); ctx.lineTo(bar.x, top);
+            ctx.moveTo(bar.x - cap, top); ctx.lineTo(bar.x + cap, top);
+            ctx.moveTo(bar.x - cap, bot); ctx.lineTo(bar.x + cap, bot);
+            ctx.stroke();
+          });
+        });
+        ctx.restore();
+      },
+    };
+
+    function renderP() {
+      const sel = document.getElementById("cmp-item");
+      if (!sel.options.length) {
+        sel.innerHTML = `<option value="all">All three situations (average)</option>` +
+          items.map((it) => `<option value="${it.key}">${it.short}</option>`).join("");
+      }
+      const key = sel.value;
+      const useMean = state.stat === "mean";
+      const sides = ["C", "B"]; // 10% then 90%, left to right
+      const series = [
+        { kind: "exp", label: "Situation (nonmonetary)", color: "--s1" },
+        { kind: "cash", label: "Its cash value (monetary)", color: "--s3" },
+      ];
+      const cell = (kind, side) => personValues(side, kind, key);
+      document.getElementById("emptyP").hidden = sides.some((sd) => cell("exp", sd).length || cell("cash", sd).length);
+
+      const cashNote = key === "all"
+        ? "the Side A value of each situation"
+        : `${money(data.averages.values[key])}, Side A's current average for this situation`;
+      document.getElementById("cmp-sub").textContent =
+        `${useMean ? "Mean" : "Median"} amount Sides B and C would pay to avoid the situation, compared with avoiding the loss of ${cashNote}` +
+        (useMean ? ". Whiskers show ±1 standard error." : ". Switch the statistic to Mean to see error bars.") +
+        (key === "all" ? " Each person's three answers are averaged first." : "");
+
+      const datasets = series.map((s) => ({
+        label: s.label,
+        data: sides.map((sd) => agg(cell(s.kind, sd))),
+        errors: useMean ? sides.map((sd) => stdErr(cell(s.kind, sd))) : null,
+        ns: sides.map((sd) => cell(s.kind, sd).length),
+        ...barStyle(s.color),
+        categoryPercentage: 0.6, maxBarThickness: 90,
+      }));
+      const top = Math.max(0, ...datasets.flatMap((d) => d.data.map((v, i) => (Number.isFinite(v) ? v + (d.errors?.[i] || 0) : 0))));
+
+      const opts = baseOptions("P");
+      opts.scales.x.title = { display: true, text: "Probability of outcome", color: css("--text-2") };
+      opts.scales.y.title = { display: true, text: (useMean ? "Mean" : "Median") + " WTP to avoid" + (state.unit === "pct" ? " (% of Side A value)" : " ($)"), color: css("--text-2") };
+      if (top > 0) opts.scales.y.suggestedMax = top * 1.1;
+      opts.plugins.tooltip.callbacks = {
+        label: (c) => {
+          const d = c.dataset, i = c.dataIndex;
+          const se = d.errors?.[i] ? `  ± ${fmt(d.errors[i])} SE` : "";
+          return ` ${d.label}: ${fmt(c.parsed.y)}${se}  (n=${d.ns[i]})`;
+        },
+      };
+      upsert("chartP", { type: "bar", data: { labels: ["10% (Side C)", "90% (Side B)"], datasets }, options: opts, plugins: [errorBars] });
+    }
+
     function aValues(key) {
       return data.responses.filter((r) => r.side === "A").map((r) => r.answers[key]).filter(Number.isFinite);
     }
@@ -307,7 +404,7 @@
     }
 
     function renderAll() {
-      renderTiles(); renderA(); renderW(); renderD(); renderTable();
+      renderTiles(); renderP(); renderA(); renderW(); renderD(); renderTable();
     }
 
     async function load() {
@@ -330,6 +427,7 @@
       });
     });
     document.getElementById("dist-q").addEventListener("change", renderD);
+    document.getElementById("cmp-item").addEventListener("change", renderP);
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
       Object.values(charts).forEach((c) => c.destroy());
       for (const k in charts) delete charts[k];
